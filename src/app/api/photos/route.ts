@@ -65,6 +65,7 @@ export async function POST(req: NextRequest) {
     const title = String(body.title || "").trim();
     const category = String(body.category || "sekitar").trim();
     const description = String(body.description || "").trim();
+    const facilities = String(body.facilities || "").trim();
     const imageUrl = String(body.imageUrl || "/images/hero-villa.jpg").trim();
 
     if (!title || !description) {
@@ -80,6 +81,7 @@ export async function POST(req: NextRequest) {
         title,
         category,
         description,
+        facilities,
         imageUrl,
         sortOrder: Number(body.sortOrder ?? 10),
         isFeatured: Boolean(body.isFeatured),

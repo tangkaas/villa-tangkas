@@ -102,9 +102,12 @@
 
 - **Status Proyek:** Aplikasi selesai dibangun, lolos `eslint` dan `next build`, siap push ke GitHub (`villa-tangkas`) & deploy Vercel (`villa-tangkas.vercel.app`).
 - **Arsitektur & Lingkungan Aktif:** Next.js 16.5.3 (App Router + Cache Components + `<Suspense>` + `connection()`), Tailwind CSS v4, Drizzle ORM, Neon PostgreSQL Singapore (`aws-ap-southeast-1`, project ID `flat-dew-18450544`).
-- **Skema Aktif:** `villa_settings`, `villa_photos`, `dining_menus`, `villa_services`, `bookings` (auto-seed idempoten saat database kosong di `src/db/seed.ts`).
+- **Skema Aktif:** `villa_settings`, `villa_photos` (dengan kolom `facilities` untuk daftar isi/fasilitas ruangan), `dining_menus`, `villa_services`, `bookings` (auto-seed & non-destructive backfill di `src/db/seed.ts`).
 - **Logika Bisnis Berlaku:**
-  - Landing page publik tanpa login WA, dengan galeri filter per kategori ruang, tab Breakfast & Dinner, sewa motor & spa in-villa, supir bandara (tarif terpisah di luar kamar), tour guide on request, serta aktivitas ATV, arung jeram, snorkeling Pantai Lovina & Amed Karangasem.
+  - Landing page publik tanpa login WA, dengan **galeri carousel horizontal** per kategori ruang + preview fasilitas di bawah foto, serta **pop-up carousel multi-foto** lengkap dengan daftar fasilitas ruangan (mis. Smart TV, AC, Sofa, Wi-Fi untuk *Living Room*) saat ruangan diklik.
+  - Tab Breakfast & Dinner, sewa motor & spa in-villa, supir bandara (tarif terpisah di luar kamar), tour guide on request, serta aktivitas ATV, arung jeram, snorkeling Pantai Lovina & Amed Karangasem.
   - Form reservasi mencatat inquiry ke Neon PostgreSQL dengan kode unik sekuensial `VT-YYYYMM-XXX` lalu mengarahkan ke WhatsApp (`wa.me`).
-  - Panel Admin (`/admin`) dilindungi `ADMIN_PIN` (default `123456`) untuk mengelola seluruh data dan inquiry tamu.
-- **Log Pembaruan Resmi:** Implementasi penuh selesai dan lolos build produksi.
+  - Panel Admin (`/admin`) dilindungi `ADMIN_PIN` (default `123456`) untuk mengelola seluruh data termasuk fasilitas tiap foto ruangan dan inquiry tamu.
+- **Log Pembaruan Resmi:**
+  - Rilis awal Villa TANGKAS live di Vercel & Neon Singapore.
+  - Revisi Galeri Carousel & Pop-Up Detail Fasilitas Ruangan diterapkan (`villa_photos.facilities`, multi-foto per area, carousel horizontal, pop-up carousel modal dengan daftar isi ruangan, dan editor fasilitas di `/admin`).

@@ -66,8 +66,11 @@ export function AdminDashboardClient() {
     title: "",
     category: "kamar",
     description: "",
+    facilities: "",
     imageUrl: "/images/room-master.jpg",
   });
+  const [editingPhotoId, setEditingPhotoId] = useState<number | null>(null);
+  const [editingFacilities, setEditingFacilities] = useState("");
 
   // Menus state
   const [menus, setMenus] = useState<DiningMenu[]>([]);
@@ -290,11 +293,34 @@ export function AdminDashboardClient() {
           title: "",
           category: "kamar",
           description: "",
+          facilities: "",
           imageUrl: "/images/room-master.jpg",
         });
         notify("ok", "Foto galeri ditambahkan");
       } else {
         notify("err", "Gagal menambah foto");
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const savePhotoFacilities = async (id: number) => {
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/photos/${id}`, {
+        method: "PATCH",
+        headers: authHeaders(),
+        body: JSON.stringify({ facilities: editingFacilities }),
+      });
+      if (res.ok) {
+        const { item } = await res.json();
+        setPhotos((prev) => prev.map((p) => (p.id === id ? item : p)));
+        delete cacheRef.current.photos;
+        setEditingPhotoId(null);
+        notify("ok", "Fasilitas ruangan diperbarui");
+      } else {
+        notify("err", "Gagal memperbarui fasilitas");
       }
     } finally {
       setSaving(false);
@@ -783,6 +809,15 @@ export function AdminDashboardClient() {
                 }
                 className="w-full rounded-xl border border-[#F2ECE1]/18 bg-[#141310] px-3.5 py-2.5 text-xs text-[#F2ECE1]"
               />
+              <input
+                type="text"
+                placeholder="Isi ruangan / fasilitas (pisahkan koma: Smart TV, AC, Sofa)"
+                value={newPhoto.facilities}
+                onChange={(e) =>
+                  setNewPhoto({ ...newPhoto, facilities: e.target.value })
+                }
+                className="w-full rounded-xl border border-[#F2ECE1]/18 bg-[#141310] px-3.5 py-2.5 text-xs text-[#F2ECE1]"
+              />
               <button
                 type="submit"
                 disabled={saving}
@@ -808,25 +843,72 @@ export function AdminDashboardClient() {
                       className="object-cover"
                     />
                   </div>
-                  <div className="p-4 flex items-start justify-between gap-3">
-                    <div>
-                      <span className="text-[10px] uppercase tracking-widest text-[#B7AFA2]">
-                        {p.category}
-                      </span>
-                      <h3 className="font-serif text-lg text-[#F2ECE1]">
-                        {p.title}
-                      </h3>
-                      <p className="text-xs text-[#B7AFA2] mt-1">
-                        {p.description}
-                      </p>
+                  <div className="p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <span className="text-[10px] uppercase tracking-widest text-[#B7AFA2]">
+                          {p.category}
+                        </span>
+                        <h3 className="font-serif text-lg text-[#F2ECE1]">
+                          {p.title}
+                        </h3>
+                        <p className="text-xs text-[#B7AFA2] mt-1">
+                          {p.description}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void deletePhoto(p.id)}
+                        className="rounded-lg border border-red-400/20 p-2 text-red-300 hover:bg-red-950/50 cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void deletePhoto(p.id)}
-                      className="rounded-lg border border-red-400/20 p-2 text-red-300 hover:bg-red-950/50 cursor-pointer"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+
+                    {editingPhotoId === p.id ? (
+                      <div className="space-y-2 pt-2 border-t border-[#F2ECE1]/10">
+                        <input
+                          type="text"
+                          value={editingFacilities}
+                          onChange={(e) => setEditingFacilities(e.target.value)}
+                          placeholder="Contoh: Smart TV, AC, Sofa, Wi-Fi"
+                          className="w-full rounded-lg border border-[#F2ECE1]/20 bg-[#141310] px-3 py-1.5 text-xs text-[#F2ECE1]"
+                        />
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() => void savePhotoFacilities(p.id)}
+                            className="rounded-full bg-[#EBE4D5] px-3 py-1 text-[11px] font-semibold text-[#141310] cursor-pointer"
+                          >
+                            Simpan Fasilitas
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingPhotoId(null)}
+                            className="rounded-full border border-[#F2ECE1]/20 px-3 py-1 text-[11px] text-[#B7AFA2] cursor-pointer"
+                          >
+                            Batal
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="pt-2 border-t border-[#F2ECE1]/10 flex items-center justify-between gap-2">
+                        <p className="text-[11px] text-[#D5CEC2] truncate">
+                          {p.facilities || "Belum ada daftar fasilitas"}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingPhotoId(p.id);
+                            setEditingFacilities(p.facilities || "");
+                          }}
+                          className="shrink-0 text-[11px] text-[#EBE4D5] hover:underline cursor-pointer"
+                        >
+                          Edit Fasilitas
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}

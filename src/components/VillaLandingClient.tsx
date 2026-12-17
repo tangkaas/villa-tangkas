@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import type {
@@ -33,6 +33,9 @@ import {
   Check,
   MessageCircle,
   Calendar,
+  ChevronLeft,
+  ChevronRight,
+  Images,
 } from "lucide-react";
 
 interface VillaLandingClientProps {
@@ -77,6 +80,14 @@ function getCategoryLabel(cat: string): string {
   }
 }
 
+function parseFacilities(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
 export function VillaLandingClient({
   settings,
   photos,
@@ -85,7 +96,11 @@ export function VillaLandingClient({
 }: VillaLandingClientProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [photoFilter, setPhotoFilter] = useState("all");
-  const [activePhoto, setActivePhoto] = useState<VillaPhoto | null>(null);
+  const [activeRoomModal, setActiveRoomModal] = useState<{
+    category: string;
+    index: number;
+  } | null>(null);
+  const galleryScrollRef = useRef<HTMLDivElement | null>(null);
   const [mealTab, setMealTab] = useState<"breakfast" | "dinner" | "all">(
     "breakfast"
   );
@@ -114,6 +129,70 @@ export function VillaLandingClient({
     if (photoFilter === "all") return photos;
     return photos.filter((p) => p.category === photoFilter);
   }, [photos, photoFilter]);
+
+  const photoCountByCategory = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const p of photos) {
+      map[p.category] = (map[p.category] || 0) + 1;
+    }
+    return map;
+  }, [photos]);
+
+  const modalPhotos = useMemo(() => {
+    if (!activeRoomModal) return [];
+    return photos.filter((p) => p.category === activeRoomModal.category);
+  }, [photos, activeRoomModal]);
+
+  const currentModalPhoto =
+    activeRoomModal && modalPhotos.length > 0
+      ? modalPhotos[activeRoomModal.index % modalPhotos.length]
+      : null;
+
+  const modalFacilities = useMemo(() => {
+    if (!activeRoomModal || modalPhotos.length === 0) return [];
+    const seen = new Set<string>();
+    const combined: string[] = [];
+    // Prioritize active photo facilities first, then remaining room photos
+    const ordered = currentModalPhoto
+      ? [currentModalPhoto, ...modalPhotos.filter((p) => p.id !== currentModalPhoto.id)]
+      : modalPhotos;
+    for (const item of ordered) {
+      for (const fac of parseFacilities(item.facilities)) {
+        const key = fac.toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          combined.push(fac);
+        }
+      }
+    }
+    return combined;
+  }, [activeRoomModal, modalPhotos, currentModalPhoto]);
+
+  const openRoomModal = (photo: VillaPhoto) => {
+    const roomList = photos.filter((p) => p.category === photo.category);
+    const idx = Math.max(
+      0,
+      roomList.findIndex((p) => p.id === photo.id)
+    );
+    setActiveRoomModal({ category: photo.category, index: idx });
+  };
+
+  const stepModalSlide = (delta: number) => {
+    if (!activeRoomModal || modalPhotos.length === 0) return;
+    const total = modalPhotos.length;
+    const nextIdx = (activeRoomModal.index + delta + total) % total;
+    setActiveRoomModal({ ...activeRoomModal, index: nextIdx });
+  };
+
+  const scrollGallery = (dir: "prev" | "next") => {
+    const el = galleryScrollRef.current;
+    if (!el) return;
+    const step = Math.max(300, el.clientWidth * 0.78);
+    el.scrollBy({
+      left: dir === "next" ? step : -step,
+      behavior: "smooth",
+    });
+  };
 
   const filteredMenus = useMemo(() => {
     if (mealTab === "all") return menus;
@@ -594,7 +673,13 @@ export function VillaLandingClient({
                   <button
                     key={cat.key}
                     type="button"
-                    onClick={() => setPhotoFilter(cat.key)}
+                    onClick={() => {
+                      setPhotoFilter(cat.key);
+                      galleryScrollRef.current?.scrollTo({
+                        left: 0,
+                        behavior: "smooth",
+                      });
+                    }}
                     className={`rounded-full px-4 py-2 text-xs transition-all cursor-pointer ${
                       active
                         ? "bg-[#EBE4D5] text-[#141310] font-semibold"
@@ -608,37 +693,101 @@ export function VillaLandingClient({
             </div>
           </div>
 
-          {/* Photo Grid */}
-          <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredPhotos.map((photo) => (
-              <article
-                key={photo.id}
-                onClick={() => setActivePhoto(photo)}
-                className="group cursor-pointer overflow-hidden rounded-2xl border border-[#F2ECE1]/12 bg-[#1A1814] transition-all hover:border-[#EBE4D5]/35 hover:-translate-y-1"
+          {/* Carousel Controls Bar */}
+          <div className="mt-8 flex items-center justify-between gap-4">
+            <p className="text-xs text-[#9D9587]">
+              Geser atau klik kartu ruangan untuk melihat galeri foto &amp; daftar fasilitas lengkap di dalamnya.
+            </p>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => scrollGallery("prev")}
+                aria-label="Foto sebelumnya"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#F2ECE1]/20 bg-[#1B1914] text-[#F2ECE1] transition-colors hover:bg-[#EBE4D5] hover:text-[#141310] cursor-pointer"
               >
-                <div className="relative aspect-[4/3] overflow-hidden">
-                  <Image
-                    src={photo.imageUrl}
-                    alt={photo.title}
-                    fill
-                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                    className="object-cover transition-transform duration-500 group-hover:scale-105"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#141310]/80 via-transparent to-transparent" />
-                  <span className="absolute top-3 left-3 rounded-full border border-[#F2ECE1]/25 bg-[#141310]/70 backdrop-blur-md px-3 py-1 text-[10px] uppercase tracking-widest text-[#EBE4D5]">
-                    {getCategoryLabel(photo.category)}
-                  </span>
-                </div>
-                <div className="p-5 space-y-2">
-                  <h3 className="font-serif text-xl text-[#F2ECE1] group-hover:text-[#EBE4D5] transition-colors">
-                    {photo.title}
-                  </h3>
-                  <p className="text-xs leading-relaxed text-[#B7AFA2]">
-                    {photo.description}
-                  </p>
-                </div>
-              </article>
-            ))}
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollGallery("next")}
+                aria-label="Foto berikutnya"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#F2ECE1]/20 bg-[#1B1914] text-[#F2ECE1] transition-colors hover:bg-[#EBE4D5] hover:text-[#141310] cursor-pointer"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Horizontal Photo Carousel */}
+          <div
+            ref={galleryScrollRef}
+            className="mt-5 flex gap-5 overflow-x-auto snap-x snap-mandatory pb-4 scroll-smooth"
+          >
+            {filteredPhotos.map((photo) => {
+              const facList = parseFacilities(photo.facilities);
+              const totalInRoom = photoCountByCategory[photo.category] || 1;
+              return (
+                <article
+                  key={photo.id}
+                  onClick={() => openRoomModal(photo)}
+                  className="group w-[86%] sm:w-[48%] lg:w-[32%] shrink-0 snap-start cursor-pointer overflow-hidden rounded-2xl border border-[#F2ECE1]/12 bg-[#1A1814] transition-all hover:border-[#EBE4D5]/40 hover:-translate-y-1 flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="relative aspect-[4/3] overflow-hidden">
+                      <Image
+                        src={photo.imageUrl}
+                        alt={photo.title}
+                        fill
+                        sizes="(max-width: 640px) 86vw, (max-width: 1024px) 48vw, 32vw"
+                        className="object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#141310]/85 via-transparent to-transparent" />
+                      <span className="absolute top-3 left-3 rounded-full border border-[#F2ECE1]/25 bg-[#141310]/75 backdrop-blur-md px-3 py-1 text-[10px] uppercase tracking-widest text-[#EBE4D5]">
+                        {getCategoryLabel(photo.category)}
+                      </span>
+                      <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full border border-[#F2ECE1]/20 bg-[#141310]/75 backdrop-blur-md px-2.5 py-1 text-[10px] text-[#E4DDD0]">
+                        <Images className="h-3 w-3 text-[#EBE4D5]" />
+                        <span>{totalInRoom} Foto</span>
+                      </span>
+                    </div>
+
+                    <div className="p-5 space-y-3">
+                      <div className="space-y-1.5">
+                        <h3 className="font-serif text-xl text-[#F2ECE1] group-hover:text-[#EBE4D5] transition-colors">
+                          {photo.title}
+                        </h3>
+                        <p className="text-xs leading-relaxed text-[#B7AFA2]">
+                          {photo.description}
+                        </p>
+                      </div>
+
+                      {facList.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {facList.slice(0, 4).map((fac) => (
+                            <span
+                              key={fac}
+                              className="rounded-full border border-[#F2ECE1]/12 bg-[#141310]/80 px-2.5 py-1 text-[10px] text-[#D5CEC2]"
+                            >
+                              {fac}
+                            </span>
+                          ))}
+                          {facList.length > 4 && (
+                            <span className="rounded-full border border-[#EBE4D5]/25 bg-[#EBE4D5]/10 px-2.5 py-1 text-[10px] text-[#EBE4D5]">
+                              +{facList.length - 4} lainnya
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="px-5 pb-4 pt-2 border-t border-[#F2ECE1]/8 flex items-center justify-between text-[11px] font-medium text-[#EBE4D5]">
+                    <span>Lihat foto &amp; isi ruangan</span>
+                    <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -1141,41 +1290,158 @@ export function VillaLandingClient({
         </div>
       </footer>
 
-      {/* LIGHTBOX MODAL FOR GALLERY PHOTOS */}
-      {activePhoto && (
+      {/* POP-UP CAROUSEL MODAL FOR ROOM GALLERY & FACILITIES */}
+      {activeRoomModal && currentModalPhoto && (
         <div
-          onClick={() => setActivePhoto(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4"
+          onClick={() => setActiveRoomModal(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-3 sm:p-5 overflow-y-auto"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-3xl overflow-hidden rounded-3xl border border-[#F2ECE1]/20 bg-[#181612] shadow-2xl"
+            className="relative my-6 w-full max-w-4xl overflow-hidden rounded-3xl border border-[#F2ECE1]/20 bg-[#181612] shadow-2xl"
           >
-            <button
-              type="button"
-              onClick={() => setActivePhoto(null)}
-              aria-label="Tutup pratinjau foto"
-              className="absolute top-4 right-4 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-[#141310]/80 text-[#F2ECE1] border border-[#F2ECE1]/25 hover:bg-[#EBE4D5] hover:text-[#141310] transition-colors cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
-            <div className="relative aspect-[16/10] w-full overflow-hidden bg-black">
+            {/* Modal Top Bar */}
+            <div className="flex items-center justify-between border-b border-[#F2ECE1]/12 px-5 py-3.5 sm:px-6">
+              <div className="flex items-center gap-3">
+                <span className="rounded-full border border-[#EBE4D5]/30 bg-[#EBE4D5]/10 px-3 py-1 text-[10px] uppercase tracking-widest text-[#EBE4D5]">
+                  {getCategoryLabel(activeRoomModal.category)}
+                </span>
+                <span className="text-xs text-[#B7AFA2]">
+                  Foto {(activeRoomModal.index % modalPhotos.length) + 1} dari{" "}
+                  {modalPhotos.length}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveRoomModal(null)}
+                aria-label="Tutup pop-up ruangan"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-[#F2ECE1]/20 bg-[#141310]/80 text-[#F2ECE1] hover:bg-[#EBE4D5] hover:text-[#141310] transition-colors cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Carousel Image Stage */}
+            <div className="relative aspect-[16/9] sm:aspect-[16/10] w-full overflow-hidden bg-black">
               <Image
-                src={activePhoto.imageUrl}
-                alt={activePhoto.title}
+                src={currentModalPhoto.imageUrl}
+                alt={currentModalPhoto.title}
                 fill
-                sizes="(max-width: 768px) 100vw, 768px"
+                sizes="(max-width: 1024px) 100vw, 896px"
                 className="object-cover"
               />
+              <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#181612] via-[#181612]/35 to-transparent" />
+
+              {modalPhotos.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => stepModalSlide(-1)}
+                    aria-label="Slide foto sebelumnya"
+                    className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full border border-[#F2ECE1]/25 bg-[#141310]/75 text-[#F2ECE1] backdrop-blur-md transition-all hover:bg-[#EBE4D5] hover:text-[#141310] cursor-pointer"
+                  >
+                    <ChevronLeft className="h-5 w-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => stepModalSlide(1)}
+                    aria-label="Slide foto berikutnya"
+                    className="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full border border-[#F2ECE1]/25 bg-[#141310]/75 text-[#F2ECE1] backdrop-blur-md transition-all hover:bg-[#EBE4D5] hover:text-[#141310] cursor-pointer"
+                  >
+                    <ChevronRight className="h-5 w-5" />
+                  </button>
+                </>
+              )}
             </div>
-            <div className="p-6 space-y-2">
-              <span className="text-[10px] uppercase tracking-widest text-[#B7AFA2]">
-                {getCategoryLabel(activePhoto.category)}
-              </span>
-              <h3 className="font-serif text-2xl text-[#F2ECE1]">
-                {activePhoto.title}
-              </h3>
-              <p className="text-sm text-[#B7AFA2]">{activePhoto.description}</p>
+
+            {/* Thumbnail Strip */}
+            {modalPhotos.length > 1 && (
+              <div className="flex gap-2.5 overflow-x-auto px-5 pt-3 sm:px-6">
+                {modalPhotos.map((thumb, idx) => {
+                  const isSelected =
+                    idx === activeRoomModal.index % modalPhotos.length;
+                  return (
+                    <button
+                      key={thumb.id}
+                      type="button"
+                      onClick={() =>
+                        setActiveRoomModal({
+                          ...activeRoomModal,
+                          index: idx,
+                        })
+                      }
+                      className={`relative h-14 w-20 shrink-0 overflow-hidden rounded-xl border transition-all cursor-pointer ${
+                        isSelected
+                          ? "border-[#EBE4D5] ring-2 ring-[#EBE4D5]/40"
+                          : "border-[#F2ECE1]/15 opacity-60 hover:opacity-100"
+                      }`}
+                    >
+                      <Image
+                        src={thumb.imageUrl}
+                        alt={thumb.title}
+                        fill
+                        sizes="80px"
+                        className="object-cover"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Room Details & Facilities List */}
+            <div className="p-5 sm:p-6 space-y-5">
+              <div className="space-y-1.5">
+                <h3 className="font-serif text-2xl sm:text-3xl text-[#F2ECE1]">
+                  {currentModalPhoto.title}
+                </h3>
+                <p className="text-xs sm:text-sm leading-relaxed text-[#B7AFA2]">
+                  {currentModalPhoto.description}
+                </p>
+              </div>
+
+              {modalFacilities.length > 0 && (
+                <div className="rounded-2xl border border-[#F2ECE1]/12 bg-[#141310]/80 p-4 sm:p-5 space-y-3">
+                  <p className="text-[11px] uppercase tracking-[0.2em] text-[#EBE4D5] font-medium">
+                    Fasilitas &amp; Isi di {getCategoryLabel(activeRoomModal.category)}
+                  </p>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                    {modalFacilities.map((fac) => (
+                      <div
+                        key={fac}
+                        className="flex items-center gap-2 text-xs text-[#E4DDD0]"
+                      >
+                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#EBE4D5]/15 text-[#EBE4D5]">
+                          <Check className="h-3 w-3" />
+                        </span>
+                        <span>{fac}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() =>
+                    openDirectWa(
+                      `Informasi Ruangan ${getCategoryLabel(activeRoomModal.category)} (${currentModalPhoto.title})`
+                    )
+                  }
+                  className="inline-flex items-center gap-2 rounded-full bg-[#EBE4D5] px-5 py-2.5 text-xs font-semibold text-[#141310] hover:bg-[#F7F2E7] transition-all cursor-pointer"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  <span>Tanya Ruangan Ini via WhatsApp</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveRoomModal(null)}
+                  className="rounded-full border border-[#F2ECE1]/20 px-4 py-2 text-xs text-[#D5CEC2] hover:bg-[#F2ECE1]/10 cursor-pointer"
+                >
+                  Tutup
+                </button>
+              </div>
             </div>
           </div>
         </div>

@@ -5,7 +5,7 @@ import {
   diningMenus,
   villaServices,
 } from "./schema";
-import { count } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 
 let seedPromise: Promise<void> | null = null;
 
@@ -49,6 +49,17 @@ async function runSeed() {
     .select({ total: count() })
     .from(villaPhotos);
 
+  const defaultFacilitiesByCategory: Record<string, string> = {
+    kamar:
+      "Kasur King-Size Linen Organik, AC Senyap, Lemari Kayu Jati, Meja & Lampu Baca Amber, Smart TV, Teras Taman Privat, Wi-Fi Cepat",
+    living_room:
+      "Smart TV 55\", AC & Kipas Angin, Sofa Linen L-Shape, Meja Kayu Jati Solid, Wi-Fi Cepat, Sound System Hangat, Akses Langsung Kolam",
+    bathroom:
+      "Bathtub Batu Vulkanik, Rain Shower Air Panas, Wastafel Batu Alam, Handuk Katun Tebal, Sabun & Sampo Herbal Organik, Hairdryer",
+    sekitar:
+      "Kolam Renang Infinity Privat, Kursi Santai (Sun Lounger), Taman Tropis Rimbun, Area Parkir Motor & Mobil, Pencahayaan Lentera Malam",
+  };
+
   if (photosCount === 0) {
     await db.insert(villaPhotos).values([
       {
@@ -56,6 +67,7 @@ async function runSeed() {
         category: "kamar",
         description:
           "Kamar tidur utama berbingkai kayu jati ukir dengan kasur king-size linen organik, AC senyap, dan pintu kaca menghadap taman tropis.",
+        facilities: defaultFacilitiesByCategory.kamar,
         imageUrl: "/images/room-master.jpg",
         sortOrder: 1,
         isFeatured: true,
@@ -65,47 +77,143 @@ async function runSeed() {
         category: "kamar",
         description:
           "Kamar tidur tamu bernuansa hangat dengan pencahayaan amber lembut, lemari jati, dan akses langsung menuju teras kolam.",
+        facilities:
+          "Kasur Queen-Size, AC, Lemari Kayu Jati, Meja Kerja Minimalis, Tirai Blackout, Akses Teras Taman",
         imageUrl: "/images/hero-villa.jpg",
         sortOrder: 2,
         isFeatured: false,
       },
       {
-        title: "Open-Air Living Pavilion",
+        title: "Living Room — Open-Air Pavilion",
         category: "living_room",
         description:
-          "Ruang keluarga berkonsep terbuka dengan sofa linen nyaman, meja kayu solid, Wi-Fi berkecepatan tinggi, dan sirkulasi udara alami Bali.",
+          "Ruang keluarga berkonsep terbuka dengan sofa linen nyaman, Smart TV, AC, meja kayu solid, dan sirkulasi udara alami Bali.",
+        facilities: defaultFacilitiesByCategory.living_room,
         imageUrl: "/images/living-room.jpg",
         sortOrder: 3,
         isFeatured: true,
+      },
+      {
+        title: "Living Room — Lounge & Dining Area",
+        category: "living_room",
+        description:
+          "Sudut berkumpul keluarga dengan meja makan kayu jati panjang, pencahayaan rotan hangat, dan pemandangan langsung ke kolam.",
+        facilities: defaultFacilitiesByCategory.living_room,
+        imageUrl: "/images/hero-villa.jpg",
+        sortOrder: 4,
+        isFeatured: false,
+      },
+      {
+        title: "Living Room — Afternoon Tea & Relax Corner",
+        category: "living_room",
+        description:
+          "Area santai sore untuk menikmati kopi Bali, menonton film di Smart TV, atau bersantai di sofa empuk berpendingin udara.",
+        facilities: defaultFacilitiesByCategory.living_room,
+        imageUrl: "/images/breakfast-bali.jpg",
+        sortOrder: 5,
+        isFeatured: false,
       },
       {
         title: "Semi-Outdoor Volcanic Stone Bathroom",
         category: "bathroom",
         description:
           "Kamar mandi bernuansa spa dengan bathtub batu alam vulkanik, rain shower kuningan hangat, dan tanaman tropis privat.",
+        facilities: defaultFacilitiesByCategory.bathroom,
         imageUrl: "/images/bathroom-spa.jpg",
-        sortOrder: 4,
+        sortOrder: 6,
         isFeatured: true,
+      },
+      {
+        title: "Bathroom — Spa Vanity & Herbal Care",
+        category: "bathroom",
+        description:
+          "Area wastafel dan ritual perawatan tubuh lengkap dengan handuk hangat, cermin kayu jati, serta aroma terapi kamboja.",
+        facilities: defaultFacilitiesByCategory.bathroom,
+        imageUrl: "/images/spa-in-villa.jpg",
+        sortOrder: 7,
+        isFeatured: false,
       },
       {
         title: "Private Infinity Pool & Courtyard",
         category: "sekitar",
         description:
           "Kolam renang privat berlapis batu alam dengan dek santai dan pencahayaan lentera senja yang tenang.",
+        facilities: defaultFacilitiesByCategory.sekitar,
         imageUrl: "/images/hero-villa.jpg",
-        sortOrder: 5,
+        sortOrder: 8,
         isFeatured: true,
       },
       {
-        title: "Twilight Villa Sanctuary",
+        title: "Twilight Villa Sanctuary & Garden",
         category: "sekitar",
         description:
           "Fasad arsitektur Villa TANGKAS di tengah pepohonan tropis yang sejuk saat matahari terbenam.",
-        imageUrl: "/images/hero-villa.jpg",
-        sortOrder: 6,
+        facilities: defaultFacilitiesByCategory.sekitar,
+        imageUrl: "/images/living-room.jpg",
+        sortOrder: 9,
         isFeatured: false,
       },
     ]);
+  } else {
+    // Non-destructive upgrade for existing databases created prior to `facilities` column
+    const existingPhotos = await db.select().from(villaPhotos);
+    for (const p of existingPhotos) {
+      if (!p.facilities || p.facilities.trim() === "") {
+        const fallback =
+          defaultFacilitiesByCategory[p.category] ||
+          defaultFacilitiesByCategory.sekitar;
+        await db
+          .update(villaPhotos)
+          .set({ facilities: fallback })
+          .where(eq(villaPhotos.id, p.id));
+      }
+    }
+
+    const livingCount = existingPhotos.filter(
+      (p) => p.category === "living_room"
+    ).length;
+    if (livingCount < 2) {
+      await db.insert(villaPhotos).values([
+        {
+          title: "Living Room — Lounge & Dining Area",
+          category: "living_room",
+          description:
+            "Sudut berkumpul keluarga dengan meja makan kayu jati panjang, pencahayaan rotan hangat, dan pemandangan langsung ke kolam.",
+          facilities: defaultFacilitiesByCategory.living_room,
+          imageUrl: "/images/hero-villa.jpg",
+          sortOrder: 4,
+          isFeatured: false,
+        },
+        {
+          title: "Living Room — Afternoon Tea & Relax Corner",
+          category: "living_room",
+          description:
+            "Area santai sore untuk menikmati kopi Bali, menonton film di Smart TV, atau bersantai di sofa empuk berpendingin udara.",
+          facilities: defaultFacilitiesByCategory.living_room,
+          imageUrl: "/images/breakfast-bali.jpg",
+          sortOrder: 5,
+          isFeatured: false,
+        },
+      ]);
+    }
+
+    const bathCount = existingPhotos.filter(
+      (p) => p.category === "bathroom"
+    ).length;
+    if (bathCount < 2) {
+      await db.insert(villaPhotos).values([
+        {
+          title: "Bathroom — Spa Vanity & Herbal Care",
+          category: "bathroom",
+          description:
+            "Area wastafel dan ritual perawatan tubuh lengkap dengan handuk hangat, cermin kayu jati, serta aroma terapi kamboja.",
+          facilities: defaultFacilitiesByCategory.bathroom,
+          imageUrl: "/images/spa-in-villa.jpg",
+          sortOrder: 7,
+          isFeatured: false,
+        },
+      ]);
+    }
   }
 
   const [{ total: menusCount }] = await db

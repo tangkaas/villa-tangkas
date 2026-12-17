@@ -28,6 +28,9 @@ export async function PATCH(
         ...(body.description !== undefined && {
           description: String(body.description).trim(),
         }),
+        ...(body.facilities !== undefined && {
+          facilities: String(body.facilities).trim(),
+        }),
         ...(body.imageUrl !== undefined && {
           imageUrl: String(body.imageUrl).trim(),
         }),

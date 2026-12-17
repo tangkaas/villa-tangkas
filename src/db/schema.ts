@@ -28,6 +28,7 @@ export const villaPhotos = pgTable("villa_photos", {
   title: text("title").notNull(),
   category: text("category").notNull(), // "kamar" | "living_room" | "bathroom" | "sekitar"
   description: text("description").notNull(),
+  facilities: text("facilities").default("").notNull(),
   imageUrl: text("image_url").notNull(),
   sortOrder: integer("sort_order").default(0).notNull(),
   isFeatured: boolean("is_featured").default(false).notNull(),
